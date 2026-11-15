@@ -201,9 +201,9 @@ def main():
         check(envelope.get("provider") == "deepseek", "dispatch: provider is deepseek",
               envelope.get("provider"))
         audio = envelope.get("file_path") or ""
-        check(audio.endswith(".wav"), "dispatch: output path is .wav", audio)
+        check(audio.endswith((".wav", ".ogg")), "dispatch: audio path has an audio container", audio)
         check(bool(audio) and os.path.isfile(audio) and os.path.getsize(audio) > 44,
-              "dispatch: WAV file written")
+              "dispatch: audio file written")
         check("MEDIA:" in (envelope.get("media_tag") or ""),
               "dispatch: MEDIA tag points at the audio", envelope.get("media_tag"))
         # Voice bubbles need Opus. With ffmpeg present the dispatcher converts
