@@ -16,9 +16,9 @@ API key.
 
 What this tier deliberately does NOT prove: that the plugin matches the *real*
 Hermes provider interface, and how text_to_speech dispatches to it. Those need
-a Hermes install and live in the integration tier, dstts-integration.py at the
-repo root - it installs the plugin into a throwaway HERMES_HOME and drives the
-real text_to_speech tool against a loopback mock.
+a Hermes install and live in the integration tier, tests/dstts-integration.py -
+it installs the plugin into a throwaway HERMES_HOME and drives the real
+text_to_speech tool against a loopback mock.
 """
 import importlib.util
 import io

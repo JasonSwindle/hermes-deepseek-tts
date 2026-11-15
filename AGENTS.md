@@ -28,7 +28,7 @@ Then the tier that proves the plugin fits Hermes (neither unittest tier can):
 
 ```bash
 # needs a Python with Hermes' dependencies - the Hermes venv, not the dev venv
-<hermes-venv>/bin/python dstts-integration.py --hermes-source <hermes-checkout>
+<hermes-venv>/bin/python tests/dstts-integration.py --hermes-source <hermes-checkout>
 ```
 
 `--hermes-source` is auto-detected from `$HERMES_SOURCE`, `~/.hermes/hermes-agent`,
@@ -51,7 +51,7 @@ needs the Hermes source on `PYTHONPATH` (or `--install-deps`). On a machine wher
 
 And once, before a release pin - the only run that touches the vendor, and the only one
 that costs money (about $0.0055 for the 123-character sample):
-`python dstts-live-accept.py --spend --keep`. It needs a real key and refuses to run
+`python tests/dstts-live-accept.py --spend --keep`. It needs a real key and refuses to run
 while `DEEPSEEK_BASE_URL` is set, so a leftover loopback export cannot make a "live" run
 fake. Never wire it into CI.
 
@@ -180,8 +180,8 @@ Neuterings that must turn the suite red:
   human-facing docs. `SECURITY.md` - the threat model and reporting route.
 - `tests/test_provider.py` - stdlib unit + contract tests against a loopback mock.
   `tests/test_properties.py` - Hypothesis invariants (dev-only tier).
-- `dstts-integration.py` - drives the real Hermes dispatcher. `dstts-live-accept.py` -
-  the one paid probe. Neither is imported by the plugin.
+- `tests/dstts-integration.py` - drives the real Hermes dispatcher.
+  `tests/dstts-live-accept.py` - the one paid probe. Neither is imported by the plugin.
 - `docs/` - brand assets only (`logo.png` 512x512, `banner.png` 1200x600 for the
   catalog card's 2:1 `image` field, `social-preview.png` 1280x640 for GitHub's link
   card). The catalog pins those URLs to the entry's SHA.

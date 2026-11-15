@@ -11,7 +11,7 @@ envelope on a vendor 400 and a missing key.
 
 Run it with a Python that has Hermes' dependencies installed (the Hermes venv):
 
-    /path/to/hermes-venv/bin/python dstts-integration.py \
+    /path/to/hermes-venv/bin/python tests/dstts-integration.py \
         --hermes-source /path/to/hermes-agent
 
 --hermes-source is auto-detected from $HERMES_SOURCE, ~/.hermes/hermes-agent,
@@ -128,7 +128,7 @@ def find_source(explicit):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--hermes-source", help="Hermes checkout to import the dispatcher from")
-    parser.add_argument("--plugin", default=str(Path(__file__).resolve().parent / "__init__.py"),
+    parser.add_argument("--plugin", default=str(Path(__file__).resolve().parent.parent / "__init__.py"),
                         help="plugin module to register (default: this repo's __init__.py)")
     parser.add_argument("--keep", action="store_true", help="keep the throwaway HERMES_HOME")
     args = parser.parse_args()

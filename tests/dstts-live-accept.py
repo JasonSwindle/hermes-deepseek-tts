@@ -7,10 +7,10 @@ DEEPSEEK_BASE_URL points anywhere but the real API (a leftover loopback export
 would make a "live" run silently fake).
 
     export DEEPSEEK_API_KEY=...
-    python dstts-live-accept.py --spend
+    python tests/dstts-live-accept.py --spend
 
     # no key, no network: check an existing WAV's header against its bytes
-    python dstts-live-accept.py --check-file speech.wav
+    python tests/dstts-live-accept.py --check-file speech.wav
 
 Cost: the text is about 100 billed characters, so roughly 0.0045 USD at list
 price (0.00225 USD at the limited-time price). It asserts what the mock cannot:
@@ -29,7 +29,7 @@ import tempfile
 import wave
 from pathlib import Path
 
-PLUGIN = Path(__file__).resolve().parent / "__init__.py"
+PLUGIN = Path(__file__).resolve().parent.parent / "__init__.py"
 SAMPLE = (
     "Hello from the DeepSeek text to speech acceptance check. "
     "This sentence exists so a real WAV comes back and can be measured."

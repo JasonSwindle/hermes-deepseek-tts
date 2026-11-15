@@ -22,7 +22,7 @@ Wires DeepSeek's [Text to Speech API](https://api-docs.deepseek.com/guides/tts) 
 | Registered provider | `deepseek` — the value `tts.provider` holds |
 | Kind | `backend` — registers one TTS provider: no tools, no hooks |
 | Dependencies | none beyond the standard library and the `httpx` Hermes already ships |
-| Tests | 101 stdlib unit + contract tests, 11 Hypothesis property tests — offline, keyless, unbilled — plus `dstts-integration.py`, 32 checks against a real Hermes install |
+| Tests | 105 stdlib unit + contract tests, 11 Hypothesis property tests — offline, keyless, unbilled — plus `tests/dstts-integration.py`, 32 checks against a real Hermes install |
 | Licence | MIT |
 | Affiliation | Community plugin by Jason Swindle. **Not affiliated with DeepSeek.** DeepSeek is a trademark of its owner; this is an independent client. |
 
@@ -175,7 +175,7 @@ uv pip install --python .venv-dev/bin/python -r requirements-dev.txt
 Both tiers run offline against a loopback mock vendor (`DEEPSEEK_BASE_URL` points at it) and need no API key. The integration tier drives Hermes' real dispatcher:
 
 ```bash
-<hermes-venv>/bin/python dstts-integration.py --hermes-source <hermes-checkout>
+<hermes-venv>/bin/python tests/dstts-integration.py --hermes-source <hermes-checkout>
 ```
 
 It needs a Python with Hermes' dependencies (the Hermes venv) and asserts provider resolution, the `tts.voice` / format / setting the request carries, the success envelope and `MEDIA` tag, chunking, the PCM streaming route, and the error envelope for a vendor 400 and a missing key. It never touches the real API.
@@ -184,8 +184,10 @@ Then, once and only with a key, the live acceptance — the only run that spends
 
 ```bash
 export DEEPSEEK_API_KEY=***
-python dstts-live-accept.py --spend --keep
+python tests/dstts-live-accept.py --spend --keep
 ```
+
+With no key and no network, `python tests/dstts-live-accept.py --check-file <wav>` runs the header-versus-bytes checks on an existing file.
 
 Before a catalog pin, validate a clean export (a working tree carrying `.venv-dev/` fails the security scan on the virtualenv, not on the plugin):
 
