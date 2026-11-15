@@ -1,0 +1,148 @@
+name: Bug report
+description: Something is broken — no audio, a failed call, an error, or Hermes won't load the plugin.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please check these first:
+
+        - [ ] I searched [existing issues](https://github.com/JasonSwindle/hermes-deepseek-tts/issues) for a duplicate
+        - [ ] I restarted the session after installing/enabling the plugin
+        - [ ] I redacted my API key. **Never paste it** — write `***` instead
+
+        Security problems do **not** belong here; see the security policy link on the new-issue page.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What's broken
+      description: A clear description, including any error text or unexpected result.
+      placeholder: |
+        What happened, and what did you expect instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: The smallest sequence that shows the problem.
+      placeholder: |
+        1. Enable the plugin and set tts.provider: deepseek
+        2. Ask the agent to read a short sentence aloud
+        3. The tool returns ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: Include the full tool result or error if you have it.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      multiple: true
+      options:
+        - text_to_speech (the sync tool)
+        - Voice mode / read-aloud (streaming)
+        - Audio file (format, duration, truncation)
+        - Provider selection (tts.provider)
+        - Settings (filter_markdown)
+        - Plugin loading (enable, validate, doctor)
+        - Install from the plugin catalog
+        - Docs (README, AGENTS.md)
+        - Tests or CI
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: config
+    attributes:
+      label: How is speech configured?
+      description: The relevant part of `hermes config get tts` if you're unsure.
+      options:
+        - tts.provider is deepseek
+        - tts.provider is deepseek and tts.voice is tide
+        - Another provider is configured
+        - Not sure
+    validations:
+      required: true
+
+  - type: input
+    id: hermes-version
+    attributes:
+      label: Hermes version
+      description: Output of `hermes version`
+      placeholder: "0.22.0"
+    validations:
+      required: true
+
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Plugin version
+      description: The `version:` line in the installed `plugin.yaml`
+      placeholder: "1.0.0"
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Ubuntu 24.04 / macOS 15.2 / Windows 11
+    validations:
+      required: true
+
+  - type: input
+    id: python-version
+    attributes:
+      label: Python version
+      description: Output of `python --version`
+      placeholder: "3.14.7"
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log lines
+      description: |
+        Look for lines such as `Generating speech with plugin TTS provider 'deepseek'`,
+        a retry notice (`DeepSeek TTS HTTP 429, retry 1/2`) or a failed envelope.
+        Redact your key if it appears.
+      render: shell
+      placeholder: "2026-11-15 10:10:35,673 INFO tools.tts_tool: Generating speech with plugin TTS provider 'deepseek'..."
+
+  - type: textarea
+    id: validation-output
+    attributes:
+      label: Validation output (optional)
+      description: |
+        If the problem is with loading or installing, paste the output of
+        `hermes plugins validate <path>` and `hermes doctor`.
+      render: shell
+
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      options:
+        - label: I am reporting a bug, not a security vulnerability
+          required: true
+        - label: I have not included my API key or any other secret in this report
+          required: true
+        - label: The test suite passes on my machine (`python -m unittest discover -s tests`)
