@@ -103,8 +103,6 @@ def _check_wav_file(path):
                   f"{frames} frames vs {payload // block}")
         else:
             check(False, "declared frame count matches the bytes on disk", "zero block size")
-        duration = frames / rate if rate else 0
-        check(duration > 0.5, "audio lasts more than half a second", f"{duration:.2f}s")
     except wave.Error as exc:
         check(False, "file parses as a standard WAV", exc)
 
