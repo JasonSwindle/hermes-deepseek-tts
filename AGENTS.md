@@ -74,6 +74,12 @@ fake. Never wire it into CI.
   the whole body arrived, passed the `Content-Length` comparison when one was declared,
   and started with `RIFF`/`WAVE`. A failed attempt leaves an existing destination
   untouched and no `.part-` file behind. A 200 with zero bytes is a failure.
+- `_write_wav` back-fills the two size fields a streamed WAV leaves at
+  `0xFFFFFFFF`: the chunk table is walked (no hard-coded 44), each field is patched
+  only when it is the sentinel (RIFF to `total - 8`, data to
+  `total - (data_offset + 8)`), and a well-formed header is left byte-identical.
+  A repair failure raises, and the `.part-` cleanup means no half-patched
+  destination survives.
 - The request body is compact UTF-8 JSON with exactly `{text, voice_id, format}` plus
   `filter_markdown` when the setting holds a real boolean. Text is stripped, internal
   newlines are preserved, and unpaired surrogates become U+FFFD before encoding.
@@ -126,6 +132,11 @@ fake. Never wire it into CI.
 - **Audio spec** is WAV at 24 kHz mono 16-bit, and raw `pcm` is 16-bit little-endian mono
   at 24 kHz. The live acceptance parses the WAV with `wave` and asserts rate, channels
   and sample width - the mock cannot prove the vendor's container matches its docs.
+- **A streamed WAV is unsized.** Both the RIFF and data sizes arrive as
+  `0xFFFFFFFF` with no `Content-Length`; ffmpeg rescans and plays it, while a
+  header-trusting player reports ~24.8 hours and cannot seek. `wave.getnframes()`
+  reads 2147483647 on the raw stream, which is why the acceptance compares frames
+  with the bytes on disk.
 - **The 30-minute and 10,000-character caps and the 50-in-progress limit** are documented
   numbers, not testable offline. The plugin clamps the character/body caps locally so it
   cannot earn a billed 400 for the one it can control.
@@ -155,6 +166,7 @@ Neuterings that must turn the suite red:
 - `_filter_markdown` -> `return None` (the setting tests)
 - `synthesize` writing to `output_path` instead of `_wav_path(...)` (every path test)
 - removing the `RIFF`/`WAVE` check (the HTML-200 test)
+- `_repair_wav_sizes` -> `return` (the streamed-WAV and chunk-walk tests)
 - `_RETRYABLE_STATUS` -> `frozenset()` (the 429/503 retry tests)
 
 ## Do not

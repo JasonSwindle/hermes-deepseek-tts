@@ -1,5 +1,5 @@
 name: deepseek-tts
-version: 1.0.0
+version: 1.0.1
 requires_hermes: ">=0.22.0"
 description: "DeepSeek Text to Speech as a Hermes speech provider: set tts.provider: deepseek and text_to_speech speaks through api.deepseek.com/v1/tools/tts, with the language detected from the text (Mandarin Chinese, Cantonese, English, Japanese, Korean, Malay, Arabic, Indonesian, Thai and Vietnamese). Two voices: stella (female, default) and tide (male). Audio is streamed as it is synthesized, and the provider also joins Hermes' streaming voice path as raw 24 kHz PCM, so voice mode and read-aloud start on the first sentence. DeepSeek returns WAV (or raw PCM), so every requested output format lands as a .wav file; Markdown is stripped by default, and text longer than the vendor cap is clamped rather than sent to earn a billed 400. Billed by DeepSeek at $0.45 per 10,000 characters ($0.225 at the limited-time price; a Chinese character counts as 2, any other character counts as 1). Limits: 10,000 billed characters and 64 KiB of text per request, at most 30 minutes of audio per request, 50 requests in progress per account (429 beyond), no speed control, and a response that ends early is a failed synthesis. Community plugin, not affiliated with DeepSeek."
 author: Jason Swindle
