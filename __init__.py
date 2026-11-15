@@ -34,6 +34,7 @@ import logging
 import os
 import random
 import re
+import struct
 import time
 import uuid
 from contextlib import contextmanager
@@ -108,6 +109,12 @@ _VENDOR_FORMAT = "wav"
 _VENDOR_STREAM_FORMAT = "pcm"
 _STREAM_SAMPLE_RATE = 24_000  # the API's fixed PCM spec: 16-bit mono at 24 kHz
 _WAV_HEADER = 12
+# DeepSeek streams an unsized WAV: the RIFF and data chunk sizes arrive as the
+# sentinel because the vendor does not know the length when the response starts.
+# ffmpeg rescans and copes; a player that trusts the header reports ~24.8 hours
+# and cannot seek, so the real sizes are back-filled before the file is served.
+_WAV_SENTINEL = 0xFFFFFFFF
+_WAV_SCAN_BYTES = 64 * 1024
 _CONTENT_LENGTH_MAX = 1 << 40
 
 _DEFAULT_VOICE = "stella"
@@ -468,6 +475,50 @@ def _open_audio(text: str, voice_id: str, vendor_format: str,
         raise RuntimeError(_status_message(response.status_code, detail))
 
 
+def _repair_wav_sizes(path: str) -> None:
+    """Back-fill the sizes a streamed WAV leaves at 0xFFFFFFFF.
+
+    A streamed response has no length when the headers are written, so the
+    vendor sends the sentinel in both the RIFF and the data chunk size. The
+    file itself is fine: the bytes are the real audio. Only the declarations
+    are wrong. Patch each sentinel field to the bytes actually on disk and
+    leave a well-formed header untouched - a future vendor fix must not be
+    rewritten.
+
+    The chunk table is walked rather than assuming the canonical 44-byte
+    layout, so a LIST/fact chunk before data is handled. A header larger than
+    _WAV_SCAN_BYTES is left alone rather than guessed at; this endpoint's
+    header is 44 bytes.
+    """
+    total = os.path.getsize(path)
+    with open(path, "r+b") as handle:
+        head = handle.read(min(total, _WAV_SCAN_BYTES))
+        if len(head) < _WAV_HEADER or head[:4] != b"RIFF" or head[8:12] != b"WAVE":
+            return
+        offset = 12
+        data_offset = None
+        data_size = None
+        while offset + 8 <= len(head):
+            chunk_id = head[offset:offset + 4]
+            size = struct.unpack("<I", head[offset + 4:offset + 8])[0]
+            if chunk_id == b"data":
+                data_offset, data_size = offset, size
+                break
+            offset += 8 + size + (size & 1)  # chunks are word-aligned
+        if data_offset is None:
+            return
+        payload = total - (data_offset + 8)
+        if payload <= 0:
+            return
+        riff_size = struct.unpack("<I", head[4:8])[0]
+        if riff_size == _WAV_SENTINEL:
+            handle.seek(4)
+            handle.write(struct.pack("<I", total - 8))
+        if data_size == _WAV_SENTINEL:
+            handle.seek(data_offset + 4)
+            handle.write(struct.pack("<I", payload))
+
+
 def _write_wav(audio: _AudioStream, output_path: str) -> str:
     """Stream *audio* into *output_path* atomically, rejecting a truncated body.
 
@@ -511,6 +562,7 @@ def _write_wav(audio: _AudioStream, output_path: str) -> str:
             raise RuntimeError(
                 f"DeepSeek TTS returned non-WAV audio (first bytes {head[:12]!r})"
             )
+        _repair_wav_sizes(temporary)
         os.replace(temporary, output_path)
     finally:
         if os.path.exists(temporary):

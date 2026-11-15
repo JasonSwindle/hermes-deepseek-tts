@@ -21,6 +21,7 @@ repo root - it installs the plugin into a throwaway HERMES_HOME and drives the
 real text_to_speech tool against a loopback mock.
 """
 import importlib.util
+import io
 import json
 import os
 import struct
@@ -29,6 +30,7 @@ import tempfile
 import threading
 import types
 import unittest
+import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -112,6 +114,15 @@ def wav_bytes(payload: bytes = b"\x00\x00" * 8) -> bytes:
         + b"data" + struct.pack("<I", len(payload))
     )
     return header + payload
+
+
+def streaming_wav_bytes(payload: bytes = b"\x00\x00" * 8) -> bytes:
+    """The vendor's shape: a streamed, unsized WAV with both sizes at the sentinel."""
+    return (
+        b"RIFF" + struct.pack("<I", 0xFFFFFFFF) + b"WAVE"
+        + b"fmt " + struct.pack("<IHHIIHH", 16, 1, 1, 24000, 48000, 2, 16)
+        + b"data" + struct.pack("<I", 0xFFFFFFFF) + payload
+    )
 
 
 def no_jitter(mod):
@@ -474,6 +485,34 @@ class TestFormatsAndPaths(VendorCase):
         Path(target).write_bytes(b"old")
         tts.synthesize("Hello.", target)
         self.assertEqual(Path(target).read_bytes(), Handler.wav)
+
+    def test_streamed_wav_gets_its_sizes_backfilled(self):
+        original = Handler.wav
+        payload = b"\x00\x00" * 300
+        Handler.wav = streaming_wav_bytes(payload)
+        self.addCleanup(setattr, Handler, "wav", original)
+        for prefix in ("", "/chunked"):
+            with self.subTest(prefix=prefix or "plain"):
+                name = f"streamed{prefix.replace('/', '_')}.wav"
+                path = self.client(prefix).synthesize("Hello.", self.out(name))
+                total = os.path.getsize(path)
+                with open(path, "rb") as handle:
+                    head = handle.read(64)
+                    rest = handle.read()
+                self.assertEqual(struct.unpack("<I", head[4:8])[0], total - 8, "RIFF size")
+                self.assertEqual(struct.unpack("<I", head[40:44])[0], total - 44,
+                                 "data chunk size")
+                self.assertEqual(head[44:] + rest, payload, "payload is untouched")
+                with wave.open(path, "rb") as wav:
+                    self.assertEqual(wav.getnframes(), 300, "declared frame count")
+
+    def test_well_formed_wav_is_not_rewritten(self):
+        original = Handler.wav
+        body = wav_bytes(b"\x00\x01" * 300)
+        Handler.wav = body
+        self.addCleanup(setattr, Handler, "wav", original)
+        path = self.client().synthesize("Hello.", self.out("well-formed.wav"))
+        self.assertEqual(Path(path).read_bytes(), body)
 
 
 # -- voice selection ----------------------------------------------------------
@@ -890,6 +929,37 @@ class TestUnits(unittest.TestCase):
         self.assertEqual(self.mod._wav_path("/tmp/a.mp3"), "/tmp/a.wav")
         self.assertEqual(self.mod._wav_path("/tmp/a.WAV"), "/tmp/a.WAV")
         self.assertEqual(self.mod._wav_path("/tmp/a"), "/tmp/a.wav")
+
+    def test_wav_size_repair_walks_the_chunk_table(self):
+        payload = b"\x00\x00" * 300
+        fmt = b"fmt " + struct.pack("<IHHIIHH", 16, 1, 1, 24000, 48000, 2, 16)
+        extra = b"LIST" + struct.pack("<I", 10) + b"INFO" + b"xxxxxx"
+        data_offset = 12 + len(fmt) + len(extra)
+        body = (b"RIFF" + struct.pack("<I", 0xFFFFFFFF) + b"WAVE" + fmt + extra
+                + b"data" + struct.pack("<I", 0xFFFFFFFF) + payload)
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "walk.wav")
+            Path(path).write_bytes(body)
+            self.mod._repair_wav_sizes(path)
+            raw = Path(path).read_bytes()
+        self.assertEqual(struct.unpack("<I", raw[4:8])[0], len(body) - 8)
+        self.assertEqual(struct.unpack("<I", raw[data_offset + 4:data_offset + 8])[0],
+                         len(payload))
+        with wave.open(io.BytesIO(raw), "rb") as wav:
+            self.assertEqual(wav.getnframes(), 300)
+
+    def test_wav_repair_preserves_a_sane_data_size(self):
+        payload = b"\x00\x00" * 300
+        body = (b"RIFF" + struct.pack("<I", 0xFFFFFFFF) + b"WAVE"
+                + b"fmt " + struct.pack("<IHHIIHH", 16, 1, 1, 24000, 48000, 2, 16)
+                + b"data" + struct.pack("<I", len(payload)) + payload)
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "sane.wav")
+            Path(path).write_bytes(body)
+            self.mod._repair_wav_sizes(path)
+            raw = Path(path).read_bytes()
+        self.assertEqual(struct.unpack("<I", raw[4:8])[0], len(body) - 8)
+        self.assertEqual(struct.unpack("<I", raw[40:44])[0], len(payload))
 
     def test_http_client_does_not_follow_redirects(self):
         # A 3xx must not be followed with the bearer key attached.
