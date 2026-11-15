@@ -9,15 +9,21 @@ would make a "live" run silently fake).
     export DEEPSEEK_API_KEY=...
     python dstts-live-accept.py --spend
 
+    # no key, no network: check an existing WAV's header against its bytes
+    python dstts-live-accept.py --check-file speech.wav
+
 Cost: the text is about 100 billed characters, so roughly 0.0045 USD at list
 price (0.00225 USD at the limited-time price). It asserts what the mock cannot:
 that the vendor accepts the exact body this plugin builds, that a real response
-is a playable WAV, and that the streaming endpoint returns 24 kHz PCM. It does
-not assert voice quality - listen to the file it keeps.
+is a playable WAV, and that the streaming endpoint returns 24 kHz PCM. A WAV
+can be well-formed and still lie about its length, so the frame count is also
+compared with the bytes on disk; --check-file runs that comparison without
+calling the API. It does not assert voice quality - listen to the file it keeps.
 """
 import argparse
 import importlib.util
 import os
+import struct
 import sys
 import tempfile
 import wave
@@ -49,12 +55,75 @@ def billed(text):
     return total
 
 
+def wav_layout(path):
+    """(data_offset, declared_data_size) from the RIFF chunk table, or None."""
+    total = os.path.getsize(path)
+    with open(path, "rb") as handle:
+        head = handle.read(min(total, 64 * 1024))
+    if len(head) < 12 or head[:4] != b"RIFF" or head[8:12] != b"WAVE":
+        return None
+    offset = 12
+    while offset + 8 <= len(head):
+        chunk_id = head[offset:offset + 4]
+        size = struct.unpack("<I", head[offset + 4:offset + 8])[0]
+        if chunk_id == b"data":
+            return offset + 8, size
+        offset += 8 + size + (size & 1)
+    return None
+
+
+def _check_wav_file(path):
+    """Format checks plus header-versus-bytes agreement - the ones with teeth."""
+    with open(path, "rb") as handle:
+        head = handle.read(12)
+    check(head[:4] == b"RIFF" and head[8:12] == b"WAVE", "file is a RIFF/WAVE file", head)
+    total = os.path.getsize(path)
+    layout = wav_layout(path)
+    check(layout is not None, "file has a data chunk")
+    if layout is None:
+        return
+    data_offset, declared_size = layout
+    payload = total - data_offset
+    check(declared_size == payload, "data chunk size matches the bytes on disk",
+          f"declared {declared_size} vs {payload}")
+    check(payload > 24000 * 2 * 0.5, "at least half a second of PCM",
+          f"{payload / 48000:.2f}s")
+    try:
+        with wave.open(path, "rb") as wav:
+            rate = wav.getframerate()
+            channels = wav.getnchannels()
+            width = wav.getsampwidth()
+            frames = wav.getnframes()
+        check(rate == 24000, "sample rate is 24 kHz", rate)
+        check(channels == 1, "audio is mono", channels)
+        check(width == 2, "samples are 16-bit", width)
+        block = channels * width
+        if block:
+            check(frames * block == payload, "declared frame count matches the bytes on disk",
+                  f"{frames} frames vs {payload // block}")
+        else:
+            check(False, "declared frame count matches the bytes on disk", "zero block size")
+        duration = frames / rate if rate else 0
+        check(duration > 0.5, "audio lasts more than half a second", f"{duration:.2f}s")
+    except wave.Error as exc:
+        check(False, "file parses as a standard WAV", exc)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Live DeepSeek TTS acceptance (spends money).")
     parser.add_argument("--spend", action="store_true", help="actually call api.deepseek.com")
     parser.add_argument("--voice", default="stella", choices=("stella", "tide"))
     parser.add_argument("--keep", action="store_true", help="keep the generated audio files")
+    parser.add_argument("--check-file", metavar="PATH",
+                        help="check an existing WAV's header against its bytes (no network)")
     args = parser.parse_args()
+
+    if args.check_file:
+        if args.spend:
+            parser.error("--check-file and --spend are mutually exclusive")
+        _check_wav_file(args.check_file)
+        print(f"\n{sum(1 for ok, *_ in CHECKS if ok)}/{len(CHECKS)} checks passed")
+        return 0 if all(ok for ok, *_ in CHECKS) else 1
 
     characters = billed(SAMPLE)
     estimate = characters / 10000 * LIST_PRICE_PER_10K
@@ -82,22 +151,7 @@ def main():
     check(written.endswith(".wav"), "synthesize returns a .wav path", written)
     size = os.path.getsize(written)
     check(size > 44, "audio file has payload bytes", f"{size:,} bytes")
-    with open(written, "rb") as handle:
-        head = handle.read(12)
-    check(head[:4] == b"RIFF" and head[8:12] == b"WAVE", "response is a RIFF/WAVE file", head)
-    try:
-        with wave.open(written, "rb") as wav:
-            rate = wav.getframerate()
-            channels = wav.getnchannels()
-            width = wav.getsampwidth()
-            frames = wav.getnframes()
-        check(rate == 24000, "sample rate is 24 kHz", rate)
-        check(channels == 1, "audio is mono", channels)
-        check(width == 2, "samples are 16-bit", width)
-        duration = frames / rate if rate else 0
-        check(duration > 0.5, "audio lasts more than half a second", f"{duration:.2f}s")
-    except wave.Error as exc:
-        check(False, "file parses as a standard WAV", exc)
+    _check_wav_file(written)
 
     pcm = b"".join(tts.stream("A short streaming sentence.", voice=args.voice, format="pcm"))
     check(len(pcm) > 0, "streaming returns PCM bytes", f"{len(pcm):,} bytes")
